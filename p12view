@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# p12view: muestra un certificado .p12/.pfx y comprueba su contraseña (zenity + openssl).
+set -u
+f=${1:-$(zenity --file-selection --title="Elige un certificado PKCS#12" \
+  --file-filter="PKCS#12 (*.p12 *.pfx) | *.p12 *.pfx *.P12 *.PFX" --file-filter="Todos | *")} || exit 0
+nombre=${f##*/}
+
+# -legacy carga además el proveedor normal: abre tanto los .p12 antiguos (RC2/3DES) como los modernos (AES).
+# La contraseña viaja por variable de entorno, nunca como argumento (se vería en `ps`).
+p12() { P12PASS=$pw openssl pkcs12 -legacy -in "$f" -passin env:P12PASS "$@"; }
+
+while :; do
+  pw=$(zenity --password --title="Contraseña de $nombre") || exit 0
+  if info=$(p12 -info -noout 2>&1); then
+    # Descifra también la clave (a /dev/null): si el archivo no lleva MAC es lo único que delata una contraseña mala.
+    p12 -nocerts -noenc >/dev/null 2>&1 && break
+  elif [[ $info != *"invalid password"* ]]; then
+    zenity --error --no-markup --title="$nombre" --text="No se puede leer como PKCS#12:
+
+$info"
+    exit 1
+  fi
+  zenity --error --no-markup --title="$nombre" --text="Contraseña incorrecta."
+done
+
+cert=$(p12 -nokeys -clcerts 2>/dev/null)
+[[ $cert == *BEGIN* ]] || cert=$(p12 -nokeys 2>/dev/null)  # sin certificado ligado a una clave: el primero que haya
+x509() { openssl x509 -noout "$@" <<<"$cert" 2>/dev/null; }
+if [[ $cert != *BEGIN* ]]; then estado="SIN CERTIFICADOS"
+elif x509 -checkend 0 >/dev/null; then estado=VIGENTE
+else estado=CADUCADO; fi
+[[ $info == *Keybag* || $info == *"Key bag"* ]] && clave=sí || clave=no
+
+{
+  echo "Archivo:        $f"
+  echo "Contraseña:     CORRECTA"
+  echo "Estado:         $estado"
+  echo "Clave privada:  $clave"
+  echo "Alias:          $(sed -n 's/^ *friendlyName: //p' <<<"$cert" | head -n1)"
+  echo
+  x509 -subject -issuer -serial -dates -dateopt iso_8601 -fingerprint -sha256 -nameopt oneline,-esc_msb | sed \
+    -e 's/^subject=/Titular:        /' -e 's/^issuer=/Emisor:         /' -e 's/^serial=/Nº de serie:    /' \
+    -e 's/^notBefore=/Válido desde:   /' -e 's/^notAfter=/Válido hasta:   /' -e 's/^sha256 Fingerprint=/Huella SHA-256: /'
+  echo
+  echo "Certificados de la cadena incluidos:"
+  p12 -nokeys -cacerts 2>/dev/null | sed -n 's/^subject=/  /p'
+  echo
+  echo "Estructura del archivo:"
+  echo "$info"
+} | zenity --text-info --title="$nombre" --width=820 --height=520 --font=monospace

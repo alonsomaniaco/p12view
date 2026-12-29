@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Visor de certificados P12
+Comment=Ver un certificado .p12/.pfx y comprobar su contraseña
+Exec=p12view %f
+Icon=application-x-pkcs12
+Terminal=false
+Categories=Utility;
+MimeType=application/x-pkcs12;application/pkcs12;
