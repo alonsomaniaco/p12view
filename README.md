@@ -1,27 +1,27 @@
 # p12view
 
-Visor mínimo de certificados PKCS#12 (`.p12` / `.pfx`) para el escritorio Linux: comprueba la contraseña y enseña qué hay dentro. Es un script de bash de unas 50 líneas sobre `openssl` y `zenity`, sin más dependencias.
+A minimal PKCS#12 certificate viewer (`.p12` / `.pfx`) for the Linux desktop: it checks the password and shows what is inside. It is a bash script of about 50 lines on top of `openssl` and `zenity`, with no other dependencies.
 
-Sirve para responder rápido a «¿cuál era este certificado?», «¿sigue vigente?» y «¿me acuerdo de la contraseña?» sin importarlo en ningún sitio.
+It answers "which certificate is this?", "has it expired?" and "do I still remember the password?" without importing the file anywhere.
 
 ```
-Archivo:        /home/maria/Descargas/certificado.p12
-Contraseña:     CORRECTA
-Estado:         VIGENTE
-Clave privada:  sí
-Alias:          maria
+File:           /home/jane/Downloads/certificate.p12
+Password:       CORRECT
+Status:         NOT EXPIRED
+Private key:    yes
+Alias:          jane
 
-Titular:        C = ES, CN = GARCÍA LÓPEZ MARÍA - 00000000T
-Emisor:         C = ES, O = AC Prueba, CN = AC Raiz Prueba
-Nº de serie:    6E095FF94A5456439AE09C341D551A47452F8D4F
-Válido desde:   2026-12-29 08:47:50Z
-Válido hasta:   2027-01-18 08:47:50Z
-Huella SHA-256: 46:1C:43:37:BD:27:96:D0:25:00:BB:68:EC:8F:00:A9:FB:70:9F:6C:D8:F1:4C:73:19:62:4A:7F:11:A3:0C:1D
+Subject:        C = US, CN = Jane Doe
+Issuer:         C = US, O = Example Test CA, CN = Example Test Root CA
+Serial number:  13DE78021528DAA72F09BC80A9229DDE217C7080
+Valid from:     2026-12-29 09:15:09Z
+Valid until:    2027-12-29 09:15:09Z
+SHA-256:        A4:A1:33:5E:B1:DA:39:75:64:76:12:3F:E8:06:96:3B:DE:B1:BA:AD:03:B6:74:DB:38:64:97:FB:AF:A7:E4:68
 
-Certificados de la cadena incluidos:
-  C = ES, O = AC Prueba, CN = AC Raiz Prueba
+Chain certificates included:
+  C = US, O = Example Test CA, CN = Example Test Root CA
 
-Estructura del archivo:
+File structure:
 MAC: sha256, Iteration 2048
 MAC length: 32, salt length: 8
 PKCS7 Encrypted data: PBES2, PBKDF2, AES-256-CBC, Iteration 2048, PRF hmacWithSHA256
@@ -31,62 +31,62 @@ PKCS7 Data
 Shrouded Keybag: PBES2, PBKDF2, AES-256-CBC, Iteration 2048, PRF hmacWithSHA256
 ```
 
-(Ejemplo con un certificado de prueba inventado.)
+(Sample output from a made-up test certificate.)
 
-## Requisitos
+## Requirements
 
 - `bash`
-- OpenSSL 3 con el proveedor *legacy* (`legacy.so`), para poder abrir también los `.p12` antiguos cifrados con RC2/3DES
+- OpenSSL 3 with the *legacy* provider (`legacy.so`), so that old `.p12` files encrypted with RC2/3DES can be opened too
 - `zenity`
-- `make`, solo para instalarlo
+- `make`, only to install it
 
-Probado en Ubuntu 24.04 (OpenSSL 3.0, zenity 4) con KDE. En Debian/Ubuntu: `sudo apt install openssl zenity make`.
+Tested on Ubuntu 24.04 (OpenSSL 3.0, zenity 4) with KDE. On Debian/Ubuntu: `sudo apt install openssl zenity make`.
 
-## Instalación
+## Installation
 
-Clona el repositorio y, dentro de él:
+Clone the repository and, inside it:
 
 ```bash
 make install
 ```
 
-Instala el script en `~/.local/bin` y un lanzador «Visor de certificados P12» en el menú de aplicaciones, asociado a los archivos `.p12`/`.pfx`. No necesita permisos de administrador. Para instalarlo para todos los usuarios: `sudo make install PREFIX=/usr/local`.
+This installs the script into `~/.local/bin` and a "P12 Certificate Viewer" launcher in the applications menu, associated with `.p12`/`.pfx` files. No administrator rights are needed. To install it for all users: `sudo make install PREFIX=/usr/local`.
 
-Si `~/.local/bin` no existía antes, puede que tengas que cerrar sesión y volver a entrar para que la orden `p12view` esté en el `PATH`; el lanzador del menú funciona desde el primer momento.
+If `~/.local/bin` did not exist before, you may have to log out and back in for the `p12view` command to be in your `PATH`; the menu launcher works right away.
 
-Para quitarlo: `make uninstall` (o `sudo make uninstall PREFIX=/usr/local` si lo instalaste para todos).
+To remove it: `make uninstall` (or `sudo make uninstall PREFIX=/usr/local` if you installed it for all users).
 
-## Uso
+## Usage
 
-Desde el menú de aplicaciones, con «Abrir con» sobre un `.p12`, o desde la terminal:
+From the applications menu, with "Open with" on a `.p12` file, or from a terminal:
 
 ```bash
-p12view                      # pregunta qué archivo abrir
-p12view certificado.p12
+p12view                      # asks which file to open
+p12view certificate.p12
 ```
 
-Si la contraseña es incorrecta lo dice y vuelve a preguntar; al cancelar, sale.
+If the password is wrong it says so and asks again; cancelling quits.
 
-## Seguridad
+## Security
 
-- La contraseña no se guarda en ningún sitio. Se pasa a `openssl` por variable de entorno, no como argumento, así que no aparece en la lista de procesos.
-- La clave privada nunca se escribe ni se muestra: solo se descifra hacia `/dev/null` para comprobar la contraseña.
-- No usa la red.
+- The password is not stored anywhere. It is passed to `openssl` in an environment variable, not as an argument, so it does not show up in the process list.
+- The private key is never written or displayed: it is only decrypted into `/dev/null` to check the password.
+- It does not use the network.
 
-## Pruebas
+## Tests
 
 ```bash
 make test
 ```
 
-Genera certificados de usar y tirar y ejecuta el script con un `zenity` simulado: contraseña correcta, incorrecta, vacía, cifrado antiguo, certificado caducado, archivo sin clave, sin MAC, etc.
+This generates throwaway certificates and runs the script against a fake `zenity`: correct, wrong and empty password, legacy encryption, expired certificate, file without a key, file without a MAC, and so on.
 
-## Limitaciones
+## Limitations
 
-- La interfaz está solo en español.
-- Un certificado cuya validez todavía no ha empezado aparece como `VIGENTE` (la fecha de inicio sí se muestra).
-- Abre un archivo cada vez.
+- The interface is in English only.
+- "NOT EXPIRED" only looks at the end date: the certificate chain and revocation are not checked, and a certificate whose validity has not started yet is also reported as "NOT EXPIRED" (the start date is shown).
+- It opens one file at a time.
 
-## Licencia
+## License
 
 [MIT](LICENSE)

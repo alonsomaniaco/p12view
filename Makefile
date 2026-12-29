@@ -2,8 +2,8 @@ PREFIX ?= $(HOME)/.local
 bindir = $(DESTDIR)$(PREFIX)/bin
 appdir = $(DESTDIR)$(PREFIX)/share/applications
 
-# El lanzador instalado lleva la ruta absoluta (entre comillas, por si tiene espacios):
-# el menú del escritorio no siempre tiene ~/.local/bin en el PATH.
+# The installed launcher gets the absolute path (quoted, in case it has spaces):
+# the desktop menu does not always have ~/.local/bin in its PATH.
 install:
 	install -Dm755 p12view "$(bindir)/p12view"
 	sed 's|^Exec=p12view|Exec="$(PREFIX)/bin/p12view"|' p12view.desktop | install -Dm644 /dev/stdin "$(appdir)/p12view.desktop"

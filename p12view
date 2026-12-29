@@ -1,50 +1,50 @@
 #!/usr/bin/env bash
-# p12view: muestra un certificado .p12/.pfx y comprueba su contraseña (zenity + openssl).
+# p12view: shows what is inside a .p12/.pfx certificate and checks its password (zenity + openssl).
 set -u
-f=${1:-$(zenity --file-selection --title="Elige un certificado PKCS#12" \
-  --file-filter="PKCS#12 (*.p12 *.pfx) | *.p12 *.pfx *.P12 *.PFX" --file-filter="Todos | *")} || exit 0
-nombre=${f##*/}
+f=${1:-$(zenity --file-selection --title="Choose a PKCS#12 certificate" \
+  --file-filter="PKCS#12 (*.p12 *.pfx) | *.p12 *.pfx *.P12 *.PFX" --file-filter="All files | *")} || exit 0
+name=${f##*/}
 
-# -legacy carga además el proveedor normal: abre tanto los .p12 antiguos (RC2/3DES) como los modernos (AES).
-# La contraseña viaja por variable de entorno, nunca como argumento (se vería en `ps`).
+# -legacy also loads the default provider: it opens both old (RC2/3DES) and modern (AES) .p12 files.
+# The password travels in an environment variable, never as an argument (it would show up in `ps`).
 p12() { P12PASS=$pw openssl pkcs12 -legacy -in "$f" -passin env:P12PASS "$@"; }
 
 while :; do
-  pw=$(zenity --password --title="Contraseña de $nombre") || exit 0
+  pw=$(zenity --password --title="Password for $name") || exit 0
   if info=$(p12 -info -noout 2>&1); then
-    # Descifra también la clave (a /dev/null): si el archivo no lleva MAC es lo único que delata una contraseña mala.
+    # Also decrypt the key (to /dev/null): in a file without a MAC it is the only thing a wrong password breaks.
     p12 -nocerts -noenc >/dev/null 2>&1 && break
   elif [[ $info != *"invalid password"* ]]; then
-    zenity --error --no-markup --title="$nombre" --text="No se puede leer como PKCS#12:
+    zenity --error --no-markup --title="$name" --text="Cannot read as PKCS#12:
 
 $info"
     exit 1
   fi
-  zenity --error --no-markup --title="$nombre" --text="Contraseña incorrecta."
+  zenity --error --no-markup --title="$name" --text="Wrong password."
 done
 
 cert=$(p12 -nokeys -clcerts 2>/dev/null)
-[[ $cert == *BEGIN* ]] || cert=$(p12 -nokeys 2>/dev/null)  # sin certificado ligado a una clave: el primero que haya
+[[ $cert == *BEGIN* ]] || cert=$(p12 -nokeys 2>/dev/null)  # no certificate tied to a key: take the first one
 x509() { openssl x509 -noout "$@" <<<"$cert" 2>/dev/null; }
-if [[ $cert != *BEGIN* ]]; then estado="SIN CERTIFICADOS"
-elif x509 -checkend 0 >/dev/null; then estado=VIGENTE
-else estado=CADUCADO; fi
-[[ $info == *Keybag* || $info == *"Key bag"* ]] && clave=sí || clave=no
+if [[ $cert != *BEGIN* ]]; then status="NO CERTIFICATES"
+elif x509 -checkend 0 >/dev/null; then status="NOT EXPIRED"
+else status=EXPIRED; fi
+[[ $info == *Keybag* || $info == *"Key bag"* ]] && key=yes || key=no
 
 {
-  echo "Archivo:        $f"
-  echo "Contraseña:     CORRECTA"
-  echo "Estado:         $estado"
-  echo "Clave privada:  $clave"
+  echo "File:           $f"
+  echo "Password:       CORRECT"
+  echo "Status:         $status"
+  echo "Private key:    $key"
   echo "Alias:          $(sed -n 's/^ *friendlyName: //p' <<<"$cert" | head -n1)"
   echo
   x509 -subject -issuer -serial -dates -dateopt iso_8601 -fingerprint -sha256 -nameopt oneline,-esc_msb | sed \
-    -e 's/^subject=/Titular:        /' -e 's/^issuer=/Emisor:         /' -e 's/^serial=/Nº de serie:    /' \
-    -e 's/^notBefore=/Válido desde:   /' -e 's/^notAfter=/Válido hasta:   /' -e 's/^sha256 Fingerprint=/Huella SHA-256: /'
+    -e 's/^subject=/Subject:        /' -e 's/^issuer=/Issuer:         /' -e 's/^serial=/Serial number:  /' \
+    -e 's/^notBefore=/Valid from:     /' -e 's/^notAfter=/Valid until:    /' -e 's/^sha256 Fingerprint=/SHA-256:        /'
   echo
-  echo "Certificados de la cadena incluidos:"
+  echo "Chain certificates included:"
   p12 -nokeys -cacerts 2>/dev/null | sed -n 's/^subject=/  /p'
   echo
-  echo "Estructura del archivo:"
+  echo "File structure:"
   echo "$info"
-} | zenity --text-info --title="$nombre" --width=820 --height=520 --font=monospace
+} | zenity --text-info --title="$name" --width=820 --height=520 --font=monospace
